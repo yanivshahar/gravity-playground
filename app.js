@@ -2,11 +2,29 @@
   "use strict";
 
   const EARTH_G = 9.81;
+  const MIN_GRAVITY = 0.1;
+  const MAX_GRAVITY = 300.0;
   const FIGURE_HEIGHT_M = 1.75;
+  const PLAYER_HALF_W = 0.24;    // m (horizontal collision half-width)
   const MOVE_SPEED_GROUND = 4.6; // m/s
   const GROUND_ACCEL = 26.0;     // m/s^2
   const AIR_ACCEL = 7.5;         // m/s^2
   const GROUND_FRICTION = 22.0;  // m/s^2
+
+  // Jumpable boxes & platforms (x = center in meters, w = width in m, h = height in m)
+  const JUMP_BOXES = [
+    // Left side: lower steps for high-gravity worlds
+    { x: -2.5, w: 1.5, h: 0.35 },
+    { x: -4.7, w: 1.6, h: 0.75 },
+    { x: -7.1, w: 1.8, h: 1.4 },
+    // Right side: progressive height course
+    { x: 2.3, w: 1.5, h: 0.5 },
+    { x: 4.5, w: 1.6, h: 1.0 },
+    { x: 6.9, w: 1.7, h: 1.8 },
+    { x: 9.7, w: 1.9, h: 3.0 },
+    { x: 13.0, w: 2.2, h: 5.2 },
+    { x: 16.8, w: 2.4, h: 8.5 }
+  ];
 
   const LANDMARKS = [
     { h: 3.05, label: "Basketball Hoop (3.05 m)" },
@@ -31,7 +49,8 @@
   const statHangEl = document.getElementById("statHang");
   const statVelocityEl = document.getElementById("statVelocity");
 
-  const presetGridEl = document.getElementById("presetGrid");
+  const presetGridSolarEl = document.getElementById("presetGridSolar");
+  const presetGridSciFiEl = document.getElementById("presetGridSciFi");
   const gravitySlider = document.getElementById("gravitySlider");
   const gravityReadout = document.getElementById("gravityReadout");
   const jumpPowerSlider = document.getElementById("jumpPowerSlider");
@@ -41,6 +60,7 @@
   const theoHangEl = document.getElementById("theoHang");
   const theoWeightEl = document.getElementById("theoWeight");
 
+  const toggleBoxes = document.getElementById("toggleBoxes");
   const toggleGhost = document.getElementById("toggleGhost");
   const toggleTrail = document.getElementById("toggleTrail");
   const toggleRuler = document.getElementById("toggleRuler");
@@ -134,6 +154,26 @@
     return a + (b - a) * t;
   }
 
+  // Logarithmic slider mapping (0..1000 <-> 0.1..300 m/s²)
+  function sliderToGravity(val) {
+    const t = clamp(val / 1000, 0, 1);
+    const raw = MIN_GRAVITY * Math.pow(MAX_GRAVITY / MIN_GRAVITY, t);
+    if (raw < 10) return Math.round(raw * 100) / 100;
+    if (raw < 100) return Math.round(raw * 10) / 10;
+    return Math.round(raw);
+  }
+
+  function gravityToSlider(g) {
+    const clamped = clamp(g, MIN_GRAVITY, MAX_GRAVITY);
+    const t = Math.log(clamped / MIN_GRAVITY) / Math.log(MAX_GRAVITY / MIN_GRAVITY);
+    return Math.round(t * 1000);
+  }
+
+  function formatGravity(g) {
+    if (g >= 100) return g.toFixed(1);
+    return g.toFixed(2);
+  }
+
   function resizeCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = canvas.parentElement.getBoundingClientRect();
@@ -149,7 +189,9 @@
 
   // UI Setup
   function buildPresetButtons() {
-    presetGridEl.innerHTML = "";
+    presetGridSolarEl.innerHTML = "";
+    presetGridSciFiEl.innerHTML = "";
+
     planets.forEach((planet) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -159,23 +201,29 @@
         <span class="preset-orb ${planet.ringed ? "ringed" : ""}" style="background:${planet.orbColor}"></span>
         <span class="preset-info">
           <span class="preset-name">${planet.name}</span>
-          <span class="preset-g">${planet.gravity.toFixed(2)} m/s²</span>
+          <span class="preset-g">${formatGravity(planet.gravity)} m/s²</span>
         </span>
       `;
       btn.addEventListener("click", () => {
         selectPlanet(planet.id);
         btn.blur();
       });
-      presetGridEl.appendChild(btn);
+
+      if (planet.category === "scifi") {
+        presetGridSciFiEl.appendChild(btn);
+      } else {
+        presetGridSolarEl.appendChild(btn);
+      }
     });
   }
 
   function updateUI() {
     const gRatio = gravity / EARTH_G;
+    const gStr = formatGravity(gravity);
 
     if (isCustomGravity) {
       planetNameEl.textContent = "Custom Gravity";
-      planetSubtitleEl.textContent = `${gRatio.toFixed(2)} g · ${gravity.toFixed(2)} m/s²`;
+      planetSubtitleEl.textContent = `${gRatio.toFixed(2)} g · ${gStr} m/s²`;
       planetDotEl.style.background = "#38bdf8";
       planetDotEl.style.color = "#38bdf8";
       planetFactEl.textContent =
@@ -185,17 +233,19 @@
           ? "Lighter than Earth — jumps feel floaty and hang time stretches out."
           : gRatio <= 1.2
           ? "Close to Earth-normal gravity."
-          : "Heavy gravity — every jump takes serious effort and snaps you back down.";
+          : gRatio <= 4.0
+          ? "Heavy gravity — every jump takes serious effort and snaps you back down."
+          : "Extreme crushing gravity — even a super-jump barely lifts you off the surface!";
     } else {
       planetNameEl.textContent = activePlanet.name;
-      planetSubtitleEl.textContent = `${gRatio.toFixed(2)} g · ${gravity.toFixed(2)} m/s²`;
+      planetSubtitleEl.textContent = `${gRatio.toFixed(2)} g · ${gStr} m/s²`;
       planetDotEl.style.background = activePlanet.dotColor;
       planetDotEl.style.color = activePlanet.dotColor;
       planetFactEl.textContent = activePlanet.fact;
     }
 
-    gravitySlider.value = clamp(gravity, 0.1, 30).toFixed(2);
-    gravityReadout.textContent = `${gravity.toFixed(2)} m/s² (${gRatio.toFixed(2)}g)`;
+    gravitySlider.value = gravityToSlider(gravity);
+    gravityReadout.textContent = `${gStr} m/s² (${gRatio.toFixed(2)}g)`;
     jumpPowerReadout.textContent = `${jumpSpeed.toFixed(1)} m/s`;
 
     // Theoretical jump formulas: h = v0^2 / (2g), t = 2*v0 / g
@@ -208,7 +258,7 @@
     theoWeightEl.textContent = `${weight70.toFixed(1)} kgf`;
 
     // Highlight active preset button
-    presetGridEl.querySelectorAll(".preset-btn").forEach((btn) => {
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
       btn.classList.toggle("active", !isCustomGravity && btn.dataset.id === activePlanet.id);
     });
   }
@@ -241,12 +291,12 @@
     camera.y = 0;
   }
 
-  function spawnDust(x, count, intensity) {
+  function spawnDust(x, y, count, intensity) {
     for (let i = 0; i < count; i++) {
       const spread = (Math.random() - 0.5) * 2.2 * intensity;
       dustParticles.push({
         x: x + (Math.random() - 0.5) * 0.25,
-        y: 0.04 + Math.random() * 0.08,
+        y: y + 0.04 + Math.random() * 0.08,
         vx: spread,
         vy: (0.4 + Math.random() * 1.1) * intensity,
         r: 2.5 + Math.random() * 3.5,
@@ -261,19 +311,19 @@
     player.vy = jumpSpeed;
     player.grounded = false;
     player.airTime = 0;
-    player.currentPeak = 0;
+    player.currentPeak = player.y;
     player.peakX = player.x;
-    player.peakY = 0;
+    player.peakY = player.y;
     player.showPeakMarker = true;
     player.crouch = 0.25;
     trail = [{ x: player.x, y: player.y }];
-    spawnDust(player.x, 8, 1.0);
+    spawnDust(player.x, player.y, 8, 1.0);
 
     // Launch Earth comparison ghost if enabled and gravity differs noticeably from Earth
     if (toggleGhost.checked && Math.abs(gravity - EARTH_G) > 0.15) {
       ghost.active = true;
       ghost.x = player.x;
-      ghost.y = 0;
+      ghost.y = player.y;
       ghost.vx = player.vx;
       ghost.vy = jumpSpeed;
       ghost.facing = player.facing;
@@ -289,8 +339,8 @@
 
   // Event Listeners
   gravitySlider.addEventListener("input", () => {
-    gravity = parseFloat(gravitySlider.value);
-    const exactMatch = planets.find((p) => Math.abs(p.gravity - gravity) < 0.005);
+    gravity = sliderToGravity(parseFloat(gravitySlider.value));
+    const exactMatch = planets.find((p) => Math.abs(p.gravity - gravity) / Math.max(p.gravity, 1) < 0.015);
     if (exactMatch) {
       activePlanet = exactMatch;
       isCustomGravity = false;
@@ -298,6 +348,24 @@
       isCustomGravity = true;
     }
     updateUI();
+  });
+
+  toggleBoxes.addEventListener("change", () => {
+    if (toggleBoxes.checked) {
+      // If standing inside a box when toggled on, lift player cleanly onto its top
+      for (const box of JUMP_BOXES) {
+        const halfW = box.w * 0.5;
+        if (player.x + PLAYER_HALF_W > box.x - halfW && player.x - PLAYER_HALF_W < box.x + halfW) {
+          if (player.y < box.h) {
+            player.y = box.h;
+            player.vy = 0;
+            player.grounded = true;
+          }
+        }
+      }
+    } else if (player.y > 0) {
+      player.grounded = false;
+    }
   });
 
   jumpPowerSlider.addEventListener("input", () => {
@@ -413,6 +481,42 @@
     input.jumpQueued = true;
   });
 
+  // Platform / Box collision helpers
+  function getSupportHeight(x, maxY) {
+    let support = 0;
+    if (!toggleBoxes.checked) return support;
+    for (const box of JUMP_BOXES) {
+      const halfW = box.w * 0.5;
+      if (x + PLAYER_HALF_W > box.x - halfW && x - PLAYER_HALF_W < box.x + halfW) {
+        if (box.h <= maxY + 0.08 && box.h > support) {
+          support = box.h;
+        }
+      }
+    }
+    return support;
+  }
+
+  function resolveHorizontalBoxes(entity, prevX) {
+    if (!toggleBoxes.checked) return;
+    for (const box of JUMP_BOXES) {
+      if (entity.y >= box.h - 0.05) continue; // Above this box's top
+      const leftEdge = box.x - box.w * 0.5;
+      const rightEdge = box.x + box.w * 0.5;
+      if (entity.x + PLAYER_HALF_W > leftEdge && entity.x - PLAYER_HALF_W < rightEdge) {
+        if (prevX <= leftEdge) {
+          entity.x = leftEdge - PLAYER_HALF_W;
+        } else if (prevX >= rightEdge) {
+          entity.x = rightEdge + PLAYER_HALF_W;
+        } else if (entity.x < box.x) {
+          entity.x = leftEdge - PLAYER_HALF_W;
+        } else {
+          entity.x = rightEdge + PLAYER_HALF_W;
+        }
+        entity.vx = 0;
+      }
+    }
+  }
+
   // Physics Step
   function stepPhysics(dt) {
     // Handle queued jump
@@ -446,10 +550,23 @@
       }
     }
 
+    const prevX = player.x;
     player.x += player.vx * dt;
+    resolveHorizontalBoxes(player, prevX);
+
+    // Check if walked off a box edge while grounded
+    if (player.grounded) {
+      const supportY = getSupportHeight(player.x, player.y);
+      if (supportY < player.y - 0.02) {
+        player.grounded = false;
+        player.airTime = 0;
+        player.currentPeak = player.y;
+      }
+    }
 
     // Vertical motion
     if (!player.grounded) {
+      const prevY = player.y;
       player.vy -= gravity * dt;
       player.y += player.vy * dt;
       player.airTime += dt;
@@ -467,17 +584,23 @@
         if (trail.length > 260) trail.shift();
       }
 
-      // Landing
-      if (player.y <= 0) {
+      // Landing on ground or box top
+      const supportY = getSupportHeight(player.x, prevY);
+      if (player.vy <= 0 && player.y <= supportY) {
         const impactSpeed = Math.abs(player.vy);
-        player.y = 0;
+        player.y = supportY;
         player.vy = 0;
         player.grounded = true;
         player.lastHangTime = player.airTime;
         player.lastPeak = player.currentPeak;
         player.crouch = clamp(impactSpeed / 7.5, 0.18, 0.85);
-        trail.push({ x: player.x, y: 0 });
-        spawnDust(player.x, Math.min(14, Math.floor(5 + impactSpeed * 1.5)), clamp(impactSpeed / 4.5, 0.5, 1.8));
+        trail.push({ x: player.x, y: supportY });
+        spawnDust(
+          player.x,
+          supportY,
+          Math.min(14, Math.floor(5 + impactSpeed * 1.5)),
+          clamp(impactSpeed / 4.5, 0.5, 1.8)
+        );
       }
     } else {
       player.idleTime += dt;
@@ -492,11 +615,15 @@
     // Update Earth comparison ghost
     if (ghost.active) {
       if (!ghost.grounded) {
+        const gPrevX = ghost.x;
+        const gPrevY = ghost.y;
         ghost.vy -= EARTH_G * dt;
         ghost.x += ghost.vx * dt;
+        resolveHorizontalBoxes(ghost, gPrevX);
         ghost.y += ghost.vy * dt;
-        if (ghost.y <= 0) {
-          ghost.y = 0;
+        const gSupportY = getSupportHeight(ghost.x, gPrevY);
+        if (ghost.vy <= 0 && ghost.y <= gSupportY) {
+          ghost.y = gSupportY;
           ghost.vy = 0;
           ghost.grounded = true;
           ghost.crouch = 0.45;
@@ -668,6 +795,88 @@
         }
       }
       ctx.restore();
+    } else if (activePlanet.skyFeature === "blackHole") {
+      // Gargantua black hole with glowing accretion disk (Miller's Planet)
+      const bx = width * 0.68 - camera.x * 0.8;
+      const by = height * 0.32 + camera.y * 1.6;
+      const r = 42;
+      ctx.save();
+      const outerGlow = ctx.createRadialGradient(bx, by, r * 0.9, bx, by, r * 3.4);
+      outerGlow.addColorStop(0, "rgba(253, 224, 71, 0.45)");
+      outerGlow.addColorStop(0.35, "rgba(249, 115, 22, 0.18)");
+      outerGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = outerGlow;
+      ctx.beginPath();
+      ctx.arc(bx, by, r * 3.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Accretion disk back & gravitational lensing halo
+      ctx.strokeStyle = "rgba(254, 240, 138, 0.85)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(bx, by, r + 3, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Event horizon
+      ctx.fillStyle = "#02040a";
+      ctx.beginPath();
+      ctx.arc(bx, by, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Glowing horizontal accretion disk
+      ctx.strokeStyle = "rgba(254, 249, 195, 0.92)";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.ellipse(bx, by, r * 2.5, r * 0.28, -0.1, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (activePlanet.skyFeature === "gasGiant") {
+      // Looming ringed gas giant in Pandora's sky
+      const gx = width * 0.74 - camera.x * 1.0;
+      const gy = height * 0.28 + camera.y * 1.8;
+      const r = 56;
+      ctx.save();
+      const grad = ctx.createRadialGradient(gx - 18, gy - 18, 6, gx, gy, r);
+      grad.addColorStop(0, "#67e8f9");
+      grad.addColorStop(0.55, "#1d4ed8");
+      grad.addColorStop(1, "#090d1f");
+      ctx.fillStyle = grad;
+      ctx.globalAlpha = 0.75;
+      ctx.beginPath();
+      ctx.arc(gx, gy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (activePlanet.skyFeature === "twinMoons") {
+      // Twin moons of Arrakis
+      const m1x = width * 0.72 - camera.x * 0.9;
+      const m1y = height * 0.25 + camera.y * 1.5;
+      ctx.save();
+      ctx.fillStyle = "rgba(254, 243, 199, 0.8)";
+      ctx.beginPath();
+      ctx.arc(m1x, m1y, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(253, 230, 138, 0.65)";
+      ctx.beginPath();
+      ctx.arc(m1x + 42, m1y + 18, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (activePlanet.skyFeature === "redSun") {
+      // Giant crimson sun (Krypton / Vulcan)
+      const rx = width * 0.72 - camera.x * 0.9;
+      const ry = height * 0.28 + camera.y * 1.6;
+      const glow = ctx.createRadialGradient(rx, ry, 24, rx, ry, 135);
+      glow.addColorStop(0, "rgba(254, 202, 202, 0.9)");
+      glow.addColorStop(0.35, "rgba(220, 38, 38, 0.5)");
+      glow.addColorStop(1, "rgba(220, 38, 38, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 135, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.arc(rx, ry, 42, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
@@ -791,6 +1000,37 @@
         ctx.beginPath();
         ctx.ellipse(p.x, groundY + 14 + hash * 25, 18, 4, 0, 0, Math.PI * 2);
         ctx.fill();
+      } else if (activePlanet.surfaceStyle === "biolum" && hash > 0.4) {
+        ctx.fillStyle = hash > 0.7 ? "rgba(94, 234, 212, 0.75)" : "rgba(192, 132, 252, 0.65)";
+        ctx.beginPath();
+        ctx.arc(p.x, groundY - 3, 2.5 + hash * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (activePlanet.surfaceStyle === "dunes" && hash > 0.45) {
+        ctx.fillStyle = "rgba(120, 53, 15, 0.18)";
+        ctx.beginPath();
+        ctx.ellipse(p.x, groundY + 12 + hash * 26, 28, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (activePlanet.surfaceStyle === "water" && hash > 0.35) {
+        ctx.strokeStyle = "rgba(224, 242, 254, 0.35)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(p.x - 14, groundY + 8 + hash * 26);
+        ctx.lineTo(p.x + 14, groundY + 8 + hash * 26);
+        ctx.stroke();
+      } else if (activePlanet.surfaceStyle === "crystal" && hash > 0.55) {
+        const ch = 8 + hash * 12;
+        ctx.fillStyle = "rgba(226, 232, 240, 0.25)";
+        ctx.beginPath();
+        ctx.moveTo(p.x - 4, groundY + 2);
+        ctx.lineTo(p.x, groundY - ch);
+        ctx.lineTo(p.x + 4, groundY + 2);
+        ctx.closePath();
+        ctx.fill();
+      } else if (activePlanet.surfaceStyle === "plasma" && hash > 0.35) {
+        ctx.fillStyle = "rgba(254, 249, 195, 0.3)";
+        ctx.beginPath();
+        ctx.ellipse(p.x, groundY + 10 + hash * 28, 22, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       // Distance markers every 5m
@@ -802,6 +1042,60 @@
         ctx.fillText(`${m}m`, p.x, groundY + 22);
       }
     }
+    ctx.restore();
+  }
+
+  function drawBoxes(width, height) {
+    if (!toggleBoxes.checked) return;
+
+    const ppm = camera.pxPerMeter;
+    ctx.save();
+
+    for (const box of JUMP_BOXES) {
+      const topLeft = worldToScreen(box.x - box.w * 0.5, box.h, width, height);
+      const boxW = box.w * ppm;
+      const boxH = box.h * ppm;
+
+      if (topLeft.x + boxW < -40 || topLeft.x > width + 40) continue;
+
+      // Main crate body
+      const grad = ctx.createLinearGradient(topLeft.x, topLeft.y, topLeft.x, topLeft.y + boxH);
+      grad.addColorStop(0, "rgba(30, 41, 59, 0.92)");
+      grad.addColorStop(1, "rgba(15, 23, 42, 0.96)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(topLeft.x, topLeft.y, boxW, boxH);
+
+      // Top landing lip (accent colored so it's clearly jumpable)
+      ctx.fillStyle = activePlanet.accentColor || "#38bdf8";
+      ctx.fillRect(topLeft.x, topLeft.y, boxW, Math.min(5, boxH));
+
+      // Border
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(topLeft.x + 0.5, topLeft.y + 0.5, boxW - 1, boxH - 1);
+
+      // Subtle diagonal brace lines for larger boxes
+      if (boxH > 34) {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(topLeft.x + 6, topLeft.y + 8);
+        ctx.lineTo(topLeft.x + boxW - 6, topLeft.y + boxH - 6);
+        ctx.moveTo(topLeft.x + boxW - 6, topLeft.y + 8);
+        ctx.lineTo(topLeft.x + 6, topLeft.y + boxH - 6);
+        ctx.stroke();
+      }
+
+      // Height badge
+      const label = `${box.h % 1 === 0 ? box.h.toFixed(1) : box.h} m`;
+      ctx.font = "700 11px ui-monospace, monospace";
+      ctx.fillStyle = "#f8fafc";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const labelY = boxH >= 26 ? topLeft.y + Math.min(boxH * 0.5, 22) : topLeft.y - 11;
+      ctx.fillText(label, topLeft.x + boxW * 0.5, labelY);
+    }
+
     ctx.restore();
   }
 
@@ -867,7 +1161,8 @@
   function drawStickfigure(entity, width, height, options) {
     const ppm = camera.pxPerMeter;
     const footPos = worldToScreen(entity.x, entity.y, width, height);
-    const groundPos = worldToScreen(entity.x, 0, width, height);
+    const shadowY = getSupportHeight(entity.x, entity.y);
+    const groundPos = worldToScreen(entity.x, shadowY, width, height);
 
     const hPx = FIGURE_HEIGHT_M * ppm;
     const headR = hPx * 0.105;
@@ -880,10 +1175,11 @@
     const dir = entity.facing;
     const speedRatio = clamp(Math.abs(entity.vx) / MOVE_SPEED_GROUND, 0, 1);
 
-    // Ground shadow (shrinks & fades with height)
+    // Ground/platform shadow (shrinks & fades with height above support)
     if (!options.isGhost) {
-      const shadowScale = clamp(1 - entity.y / 8, 0.22, 1);
-      const shadowAlpha = clamp(0.38 - entity.y / 14, 0.08, 0.38);
+      const heightAboveSupport = Math.max(0, entity.y - shadowY);
+      const shadowScale = clamp(1 - heightAboveSupport / 8, 0.22, 1);
+      const shadowAlpha = clamp(0.38 - heightAboveSupport / 14, 0.08, 0.38);
       ctx.save();
       ctx.fillStyle = `rgba(0, 0, 0, ${shadowAlpha.toFixed(3)})`;
       ctx.beginPath();
@@ -1068,6 +1364,7 @@
     drawSky(width, height, timeSec);
     drawHeightRulerAndLandmarks(width, height);
     drawGround(width, height);
+    drawBoxes(width, height);
     drawTrailAndPeak(width, height);
     drawDust(width, height);
 
