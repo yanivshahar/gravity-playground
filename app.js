@@ -189,8 +189,10 @@
 
   // UI Setup
   function buildPresetButtons() {
-    presetGridSolarEl.innerHTML = "";
-    presetGridSciFiEl.innerHTML = "";
+    if (presetGridSolarEl) presetGridSolarEl.innerHTML = "";
+    if (presetGridSciFiEl) presetGridSciFiEl.innerHTML = "";
+    const fallbackGrid = document.getElementById("presetGrid");
+    if (fallbackGrid) fallbackGrid.innerHTML = "";
 
     planets.forEach((planet) => {
       const btn = document.createElement("button");
@@ -209,10 +211,12 @@
         btn.blur();
       });
 
-      if (planet.category === "scifi") {
+      if (planet.category === "scifi" && presetGridSciFiEl) {
         presetGridSciFiEl.appendChild(btn);
-      } else {
+      } else if (presetGridSolarEl) {
         presetGridSolarEl.appendChild(btn);
+      } else if (fallbackGrid) {
+        fallbackGrid.appendChild(btn);
       }
     });
   }
@@ -350,23 +354,25 @@
     updateUI();
   });
 
-  toggleBoxes.addEventListener("change", () => {
-    if (toggleBoxes.checked) {
-      // If standing inside a box when toggled on, lift player cleanly onto its top
-      for (const box of JUMP_BOXES) {
-        const halfW = box.w * 0.5;
-        if (player.x + PLAYER_HALF_W > box.x - halfW && player.x - PLAYER_HALF_W < box.x + halfW) {
-          if (player.y < box.h) {
-            player.y = box.h;
-            player.vy = 0;
-            player.grounded = true;
+  if (toggleBoxes) {
+    toggleBoxes.addEventListener("change", () => {
+      if (toggleBoxes.checked) {
+        // If standing inside a box when toggled on, lift player cleanly onto its top
+        for (const box of JUMP_BOXES) {
+          const halfW = box.w * 0.5;
+          if (player.x + PLAYER_HALF_W > box.x - halfW && player.x - PLAYER_HALF_W < box.x + halfW) {
+            if (player.y < box.h) {
+              player.y = box.h;
+              player.vy = 0;
+              player.grounded = true;
+            }
           }
         }
+      } else if (player.y > 0) {
+        player.grounded = false;
       }
-    } else if (player.y > 0) {
-      player.grounded = false;
-    }
-  });
+    });
+  }
 
   jumpPowerSlider.addEventListener("input", () => {
     jumpSpeed = parseFloat(jumpPowerSlider.value);
@@ -482,9 +488,13 @@
   });
 
   // Platform / Box collision helpers
+  function boxesEnabled() {
+    return Boolean(toggleBoxes && toggleBoxes.checked);
+  }
+
   function getSupportHeight(x, maxY) {
     let support = 0;
-    if (!toggleBoxes.checked) return support;
+    if (!boxesEnabled()) return support;
     for (const box of JUMP_BOXES) {
       const halfW = box.w * 0.5;
       if (x + PLAYER_HALF_W > box.x - halfW && x - PLAYER_HALF_W < box.x + halfW) {
@@ -497,7 +507,7 @@
   }
 
   function resolveHorizontalBoxes(entity, prevX) {
-    if (!toggleBoxes.checked) return;
+    if (!boxesEnabled()) return;
     for (const box of JUMP_BOXES) {
       if (entity.y >= box.h - 0.05) continue; // Above this box's top
       const leftEdge = box.x - box.w * 0.5;
@@ -1046,7 +1056,7 @@
   }
 
   function drawBoxes(width, height) {
-    if (!toggleBoxes.checked) return;
+    if (!boxesEnabled()) return;
 
     const ppm = camera.pxPerMeter;
     ctx.save();
