@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090c14" />
+  <title>Gravity Playground — Interactive Planetary Jump Visualizer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Main Interactive Canvas Stage -->
+    <main class="stage-container">
+      <canvas id="simCanvas" aria-label="Interactive planetary gravity stickfigure simulation"></canvas>
+
+      <!-- Top HUD Bar (Planet + Live Telemetry) -->
+      <div class="hud-top">
+        <div class="hud-top-left">
+          <div class="planet-badge">
+            <span class="planet-dot" id="planetDot"></span>
+            <div>
+              <h1 id="planetName">Earth</h1>
+              <p id="planetSubtitle">1.00 g · 9.81 m/s²</p>
+            </div>
+          </div>
+          <p class="planet-fact" id="planetFact">
+            Home sweet home — our baseline for 1g gravity.
+          </p>
+        </div>
+
+        <div class="hud-top-right">
+          <div class="stat-card">
+            <span class="stat-label">Altitude</span>
+            <span class="stat-value" id="statAltitude">0.00 m</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Peak Jump</span>
+            <span class="stat-value" id="statPeak">0.00 m</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Hang Time</span>
+            <span class="stat-value" id="statHang">0.00 s</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Vert. Speed</span>
+            <span class="stat-value" id="statVelocity">0.0 m/s</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Controls & Hints -->
+      <div class="hud-bottom-controls">
+        <div class="touch-pad">
+          <div class="touch-move-group">
+            <button type="button" class="ctrl-btn ctrl-dir" id="btnLeft" aria-label="Move Left">◀</button>
+            <button type="button" class="ctrl-btn ctrl-dir" id="btnRight" aria-label="Move Right">▶</button>
+          </div>
+          <button type="button" class="ctrl-btn ctrl-jump" id="btnJump" aria-label="Jump">JUMP</button>
+        </div>
+        <div class="key-hints">
+          <span><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd> Move</span>
+          <span><kbd>Space</kbd> / <kbd>W</kbd> / <kbd>↑</kbd> Jump</span>
+          <span><kbd>R</kbd> Reset</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right / Bottom Control Sidebar -->
+    <aside class="control-panel">
+      <div class="panel-header">
+        <h2>Gravity Controls</h2>
+        <button type="button" class="btn-ghost" id="btnReset" title="Reset stickfigure position (R)">Reset</button>
+      </div>
+
+      <!-- Planet Presets -->
+      <section class="panel-section">
+        <div class="section-title-row">
+          <h3>Planet Presets</h3>
+          <span class="section-hint">Click to switch</span>
+        </div>
+        <div class="preset-grid" id="presetGrid"></div>
+      </section>
+
+      <!-- Gravity Slider -->
+      <section class="panel-section">
+        <div class="slider-header">
+          <label for="gravitySlider">Surface Gravity</label>
+          <span class="slider-readout" id="gravityReadout">9.81 m/s² (1.00g)</span>
+        </div>
+        <input
+          type="range"
+          id="gravitySlider"
+          min="0.1"
+          max="30"
+          step="0.01"
+          value="9.81"
+        />
+        <div class="slider-ticks">
+          <span>0.1 m/s²</span>
+          <span>Earth (9.81)</span>
+          <span>30 m/s²</span>
+        </div>
+      </section>
+
+      <!-- Jump Power Slider -->
+      <section class="panel-section">
+        <div class="slider-header">
+          <label for="jumpPowerSlider">Jump Takeoff Speed</label>
+          <span class="slider-readout" id="jumpPowerReadout">4.2 m/s</span>
+        </div>
+        <input
+          type="range"
+          id="jumpPowerSlider"
+          min="2.0"
+          max="8.0"
+          step="0.1"
+          value="4.2"
+        />
+        <div class="slider-ticks">
+          <span>Hop (2.0)</span>
+          <span>Human (4.2)</span>
+          <span>Super (8.0)</span>
+        </div>
+      </section>
+
+      <!-- Expected Physics Readout -->
+      <section class="panel-section physics-preview">
+        <h3>Theoretical Jump</h3>
+        <div class="preview-row">
+          <span>Max Height</span>
+          <strong id="theoHeight">0.90 m</strong>
+        </div>
+        <div class="preview-row">
+          <span>Total Hang Time</span>
+          <strong id="theoHang">0.86 s</strong>
+        </div>
+        <div class="preview-row">
+          <span>Weight of 70 kg person</span>
+          <strong id="theoWeight">70.0 kgf</strong>
+        </div>
+      </section>
+
+      <!-- Visual Toggles -->
+      <section class="panel-section toggles-section">
+        <label class="toggle-row">
+          <input type="checkbox" id="toggleGhost" checked />
+          <span class="toggle-track"></span>
+          <span class="toggle-label">Earth Comparison Ghost</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="toggleTrail" checked />
+          <span class="toggle-track"></span>
+          <span class="toggle-label">Jump Trajectory Trail</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="toggleRuler" checked />
+          <span class="toggle-track"></span>
+          <span class="toggle-label">Height Scale &amp; Landmarks</span>
+        </label>
+      </section>
+    </aside>
+  </div>
+
+  <script src="planets.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
