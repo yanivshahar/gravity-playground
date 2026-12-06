@@ -27,12 +27,25 @@
   ];
 
   const LANDMARKS = [
+    { h: 2.44, label: "Soccer Goal (2.44 m)" },
     { h: 3.05, label: "Basketball Hoop (3.05 m)" },
     { h: 5.5, label: "Giraffe (5.5 m)" },
     { h: 10.0, label: "3-Story Building (10 m)" },
-    { h: 18.0, label: "6-Story Building (18 m)" },
-    { h: 30.0, label: "10-Story Building (30 m)" },
-    { h: 46.0, label: "Statue of Liberty (46 m)" }
+    { h: 15.0, label: "Telephone Pole (15 m)" },
+    { h: 20.0, label: "6-Story Building (20 m)" },
+    { h: 30.0, label: "Blue Whale Length (30 m)" },
+    { h: 46.0, label: "Statue of Liberty (46 m)" },
+    { h: 56.0, label: "Leaning Tower of Pisa (56 m)" },
+    { h: 93.0, label: "Statue of Liberty + Pedestal (93 m)" },
+    { h: 139.0, label: "Great Pyramid of Giza (139 m)" },
+    { h: 184.0, label: "Space Needle (184 m)" },
+    { h: 300.0, label: "Eiffel Tower (300 m)" },
+    { h: 381.0, label: "Empire State Building (381 m)" },
+    { h: 541.0, label: "One World Trade Center (541 m)" },
+    { h: 828.0, label: "Burj Khalifa (828 m)" },
+    { h: 1500.0, label: "Low Cumulus Clouds (1,500 m)" },
+    { h: 3776.0, label: "Mount Fuji (3,776 m)" },
+    { h: 8849.0, label: "Mount Everest (8,849 m)" }
   ];
 
   // DOM elements
