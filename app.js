@@ -378,6 +378,7 @@
 
   if (toggleBoxes) {
     toggleBoxes.addEventListener("change", () => {
+      toggleBoxes.blur();
       if (toggleBoxes.checked) {
         // If standing inside a box when toggled on, lift player cleanly onto its top
         for (const box of JUMP_BOXES) {
@@ -395,6 +396,10 @@
       }
     });
   }
+
+  [toggleGhost, toggleTrail, toggleRuler].forEach((el) => {
+    if (el) el.addEventListener("change", () => el.blur());
+  });
 
   jumpPowerSlider.addEventListener("input", () => {
     jumpSpeed = parseFloat(jumpPowerSlider.value);
@@ -690,16 +695,38 @@
       c.x += c.speed * dt;
     }
 
-    // Smooth camera follow
-    const targetCamX = player.x;
+    // Smooth off-center drag camera with safe screen bounds (never loses character on high/low jumps)
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const viewHeightM = (canvas.height / dpr) / camera.pxPerMeter;
-    const followThreshold = viewHeightM * 0.34;
-    const targetCamY = Math.max(0, player.y - followThreshold);
+    const cssW = canvas.width / dpr;
+    const cssH = canvas.height / dpr;
+    const viewWidthM = cssW / camera.pxPerMeter;
+    const viewHeightM = cssH / camera.pxPerMeter;
+    const groundFrac = getGroundScreenY(cssW, cssH) / Math.max(1, cssH);
 
-    const camEase = 1 - Math.exp(-8 * dt);
-    camera.x = lerp(camera.x, targetCamX, camEase);
-    camera.y = lerp(camera.y, targetCamY, camEase);
+    // Gentle horizontal drag with slight movement lead, clamped within +/-22% of center
+    const targetCamX = player.x + clamp(player.vx * 0.14, -1.2, 1.2);
+    const camEaseX = 1 - Math.exp(-5.5 * dt);
+    camera.x = lerp(camera.x, targetCamX, camEaseX);
+    const maxHorizOffset = viewWidthM * 0.22;
+    camera.x = clamp(camera.x, player.x - maxHorizOffset, player.x + maxHorizOffset);
+
+    // Soft vertical drag targeting a natural slightly off-center frame
+    const desiredFootOffsetM = viewHeightM * 0.30;
+    const targetCamY = Math.max(0, player.y - desiredFootOffsetM);
+    const camEaseY = 1 - Math.exp(-6.5 * dt);
+    camera.y = lerp(camera.y, targetCamY, camEaseY);
+
+    // Hard safe vertical envelope: keep head below top HUD and feet above bottom controls
+    const minHeadFrac = cssW <= 560 ? 0.27 : 0.21;
+    const maxFootFrac = Math.min(groundFrac, cssW <= 560 ? 0.74 : 0.78);
+    const minCamY = player.y + FIGURE_HEIGHT_M - (groundFrac - minHeadFrac) * viewHeightM;
+    const maxCamY = player.y - (groundFrac - maxFootFrac) * viewHeightM;
+
+    if (minCamY <= maxCamY) {
+      camera.y = clamp(camera.y, Math.max(0, minCamY), Math.max(0, maxCamY));
+    } else {
+      camera.y = Math.max(0, (minCamY + maxCamY) * 0.5);
+    }
 
     // Update HUD telemetry
     statAltitudeEl.textContent = `${player.y.toFixed(2)} m`;

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#090c14" />
   <title>Flat Disc World (3D) — Gravity Playground</title>
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
   <script type="importmap">
     {
       "imports": {
@@ -33,7 +33,7 @@
           <div class="planet-badge">
             <span class="planet-dot" id="planetDot"></span>
             <div>
-              <h1 id="planetName">Earth Disc</h1>
+              <h1 id="planetName">Emerald Isle</h1>
               <p id="planetSubtitle">R=40m · 0.0 RPM · 1.00g center</p>
             </div>
           </div>
@@ -243,27 +243,27 @@
         </label>
       </section>
 
-      <!-- Shared Visual Themes from planets.js -->
+      <!-- Curated 3D Diorama Worlds (separate from 2D planets.js) -->
       <section class="panel-section">
         <div class="section-title-row">
-          <h3>Solar System Themes</h3>
-          <span class="section-hint">Theme + center g</span>
+          <h3>3D Worlds</h3>
+          <span class="section-hint">Diorama + gravity</span>
         </div>
-        <div class="preset-grid-compact" id="themeGridSolar"></div>
-      </section>
-
-      <section class="panel-section">
-        <div class="section-title-row">
-          <h3>Sci-Fi Themes</h3>
-          <span class="section-hint">Shared worlds</span>
-        </div>
-        <div class="preset-grid-compact" id="themeGridSciFi"></div>
+        <div class="preset-grid" id="themeGridWorlds"></div>
       </section>
     </aside>
   </div>
 
-  <script src="js/modes.js?v=1"></script>
-  <script src="planets.js?v=4"></script>
-  <script type="module" src="js/disc/main.js?v=2"></script>
+  <script>
+    window.addEventListener("error", function (e) {
+      var box = document.getElementById("fileProtocolWarning");
+      if (box && window.location.protocol !== "file:") {
+        box.innerHTML = "<h2>3D Scene Error</h2><p>" + (e.message || "Failed to load 3D module.") + "</p>";
+        box.classList.add("visible");
+      }
+    });
+  </script>
+  <script src="js/modes.js?v=2"></script>
+  <script type="module" src="js/disc/main.js?v=4"></script>
 </body>
 </html>

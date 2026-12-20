@@ -20,7 +20,7 @@ An interactive multi-mode physics playground exploring how gravity, geometry, an
   - Articulated 3D explorer aligns to local perceived "up" (`-g_eff`), slips when effective slope exceeds boot friction, curves sideways under Coriolis forces while walking or jumping, can stand sideways on the outer rim wall or underside, and flies off tangentially into space at high RPM.
 - **Dual Reference Frame Camera (`C`)**: Switch seamlessly between **Co-Rotating (Disc)** (watch Coriolis curves on the surface) and **Inertial (Space)** (watch straight-line tangential launches).
 - **3D Force Vectors & Perceived-Up Tilt Needles**: Visualize Gravity, Centrifugal, Coriolis, and Effective Down vectors live.
-- **Shared Themes**: All 18 Solar System & Sci-Fi themes from `planets.js` work in 3D with procedural textures and sky features.
+- **5 Curated 3D Diorama Worlds** (separate from 2D `planets.js`): **Emerald Isle**, **Foundry Core** (spinning sawblades & smelter tower), **Pastel Toybox**, **Sunstone Oasis**, and **Astral Glacier**, each with animated multi-part stylized props, tailored lighting, and painterly biome textures.
 
 ## Architecture (Built to Grow)
 ```text
@@ -34,9 +34,11 @@ gravity-playground/
     ├── modes.js        # Central mode registry & auto-rendered mode switcher
     └── disc/
         ├── physics.js  # Pure 3D finite-disc Newtonian gravity + rigid cylinder physics
-        ├── textures.js # Procedural 3D disc & sky dome canvas textures
-        ├── character.js# 3D articulated explorer + force vector arrows
-        ├── camera.js   # Co-rotating & inertial 3D follow/orbit camera
+        ├── themes.js   # 5 curated 3D stylized diorama world palettes & lighting
+        ├── textures.js # Painterly biome ground & sculpted island crust textures
+        ├── props.js    # Handcrafted animated multi-part 3D diorama landmarks
+        ├── character.js# Sleek cartoon explorer + lean 3D force vector arrows
+        ├── camera.js   # Co-rotating & inertial 3D follow/orbit camera (mouse + touch pinch)
         └── main.js     # Three.js scene, trails, particles & UI orchestrator
 ```
 
