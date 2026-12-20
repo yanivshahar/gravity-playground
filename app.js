@@ -85,7 +85,13 @@
 
   // State
   const planets = window.PLANETS || [];
-  let activePlanet = planets.find((p) => p.id === "earth") || planets[0];
+  const savedWorldId = window.GRAVITY_PLAYGROUND_MODES
+    ? window.GRAVITY_PLAYGROUND_MODES.getSavedWorldId()
+    : "earth";
+  let activePlanet =
+    planets.find((p) => p.id === savedWorldId) ||
+    planets.find((p) => p.id === "earth") ||
+    planets[0];
   let isCustomGravity = false;
   let gravity = activePlanet.gravity;
   let jumpSpeed = parseFloat(jumpPowerSlider.value);
@@ -286,6 +292,9 @@
     activePlanet = found;
     isCustomGravity = false;
     gravity = found.gravity;
+    if (window.GRAVITY_PLAYGROUND_MODES) {
+      window.GRAVITY_PLAYGROUND_MODES.saveWorldId(found.id);
+    }
     updateUI();
   }
 

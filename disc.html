@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090c14" />
+  <title>Flat Disc World (3D) — Gravity Playground</title>
+  <link rel="stylesheet" href="styles.css?v=4" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Main Interactive 3D Stage -->
+    <main class="stage-container">
+      <canvas id="discCanvas" aria-label="Interactive 3D rotating flat disc gravity simulation"></canvas>
+
+      <!-- Helpful fallback notice if opened directly over file:// -->
+      <div class="file-protocol-warning" id="fileProtocolWarning">
+        <h2>Local Web Server Needed for 3D Modules</h2>
+        <p>Browsers block ES modules over <code>file://</code>. Serve this folder locally or open via GitHub Pages:</p>
+        <code>python -m http.server 8000</code>
+      </div>
+
+      <!-- Top HUD Bar (Theme + Live 3D Telemetry) -->
+      <div class="hud-top">
+        <div class="hud-top-left">
+          <div class="planet-badge">
+            <span class="planet-dot" id="planetDot"></span>
+            <div>
+              <h1 id="planetName">Earth Disc</h1>
+              <p id="planetSubtitle">R=40m · 0.0 RPM · 1.00g center</p>
+            </div>
+          </div>
+          <p class="planet-fact" id="planetFact">
+            Stationary flat disc: gravity pulls toward the center of mass, so the rim feels like a steep uphill cliff!
+          </p>
+        </div>
+
+        <div class="hud-top-right">
+          <div class="stat-card">
+            <span class="stat-label">Radius Pos</span>
+            <span class="stat-value" id="statRadius">76% · 30.4m</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Slope Tilt</span>
+            <span class="stat-value" id="statTilt">38° In</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Speed</span>
+            <span class="stat-value" id="statSpeed">0.0 m/s</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Altitude</span>
+            <span class="stat-value" id="statAltitude">0.00 m</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dynamic Event Status Banner -->
+      <div class="status-banner" id="statusBanner"></div>
+
+      <!-- Bottom Controls & Hints -->
+      <div class="hud-bottom-controls">
+        <div class="touch-pad">
+          <div class="dpad-group">
+            <button type="button" class="ctrl-btn dpad-up" id="btnUp" aria-label="Walk Forward">▲</button>
+            <button type="button" class="ctrl-btn dpad-left" id="btnLeft" aria-label="Walk Left">◀</button>
+            <button type="button" class="ctrl-btn dpad-down" id="btnDown" aria-label="Walk Backward">▼</button>
+            <button type="button" class="ctrl-btn dpad-right" id="btnRight" aria-label="Walk Right">▶</button>
+          </div>
+          <button type="button" class="ctrl-btn ctrl-jump" id="btnJump" aria-label="Jump">JUMP</button>
+        </div>
+        <div class="key-hints">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span>
+          <span><kbd>Space</kbd> Jump</span>
+          <span><kbd>Drag</kbd> Orbit · <kbd>Scroll</kbd> Zoom</span>
+          <span><kbd>C</kbd> Camera Frame</span>
+          <span><kbd>R</kbd> Respawn</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right / Bottom Control Sidebar -->
+    <aside class="control-panel">
+      <nav class="mode-switcher" data-active-mode="flat-disc" aria-label="Simulation modes"></nav>
+
+      <div class="panel-header">
+        <h2>Flat Disc Lab</h2>
+        <div class="panel-header-actions">
+          <button type="button" class="btn-ghost" id="btnSpawnEdge" title="Place character near the edge">Edge</button>
+          <button type="button" class="btn-ghost" id="btnSpawnCenter" title="Place character at the center">Center</button>
+        </div>
+      </div>
+
+      <!-- Quick Physics Scenarios -->
+      <section class="panel-section">
+        <div class="section-title-row">
+          <h3>Quick Experiments</h3>
+          <span class="section-hint">One-click setups</span>
+        </div>
+        <div class="scenario-grid">
+          <button type="button" class="scenario-btn active" data-scenario="stationary-edge">
+            <span class="scenario-title">Stationary Edge</span>
+            <span class="scenario-desc">0 RPM · steep inward cliff</span>
+          </button>
+          <button type="button" class="scenario-btn" data-scenario="coriolis-walk">
+            <span class="scenario-title">Coriolis Walk</span>
+            <span class="scenario-desc">Try walking straight inward</span>
+          </button>
+          <button type="button" class="scenario-btn" data-scenario="balanced-rim">
+            <span class="scenario-title">Balanced Rim</span>
+            <span class="scenario-desc">Spin cancels inward tilt</span>
+          </button>
+          <button type="button" class="scenario-btn" data-scenario="centrifuge-fling">
+            <span class="scenario-title">Centrifuge Fling</span>
+            <span class="scenario-desc">Launched on a tangent!</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Disc Size (Radius) Slider -->
+      <section class="panel-section">
+        <div class="slider-header">
+          <label for="radiusSlider">Disc Radius (Size)</label>
+          <span class="slider-readout" id="radiusReadout">40 m (diam 80 m)</span>
+        </div>
+        <input type="range" id="radiusSlider" min="15" max="80" step="1" value="40" />
+        <div class="slider-ticks">
+          <span>15 m</span>
+          <span>40 m</span>
+          <span>60 m</span>
+          <span>80 m</span>
+        </div>
+      </section>
+
+      <!-- Disc Mass Slider (Logarithmic) -->
+      <section class="panel-section">
+        <div class="slider-header">
+          <label for="massSlider">Disc Mass</label>
+          <span class="slider-readout" id="massReadout">1.26×10¹⁴ kg · 1.00g</span>
+        </div>
+        <input type="range" id="massSlider" min="0" max="1000" step="1" value="575" />
+        <div class="slider-ticks">
+          <span>Light (0.01g)</span>
+          <span>Earth (1g)</span>
+          <span>Heavy (30g)</span>
+        </div>
+      </section>
+
+      <!-- Rotation Speed Slider -->
+      <section class="panel-section">
+        <div class="slider-header">
+          <label for="rpmSlider">Rotation Speed</label>
+          <div class="slider-inline-actions">
+            <span class="slider-readout" id="rpmReadout">+0.0 RPM (Still)</span>
+            <button type="button" class="btn-chip" id="btnZeroRpm" title="Stop disc rotation">0</button>
+          </div>
+        </div>
+        <input type="range" id="rpmSlider" min="-12" max="12" step="0.1" value="0" />
+        <div class="slider-ticks">
+          <span>-12 CW</span>
+          <span>0 RPM</span>
+          <span>+6</span>
+          <span>+12 CCW</span>
+        </div>
+      </section>
+
+      <!-- Camera Frame & Gravity Model -->
+      <section class="panel-section">
+        <div class="section-title-row">
+          <h3>Reference Frame</h3>
+          <span class="section-hint">Hotkey: C</span>
+        </div>
+        <div class="segmented-control">
+          <button type="button" class="seg-btn active" data-camera-frame="corotating">Co-Rotating (Disc)</button>
+          <button type="button" class="seg-btn" data-camera-frame="inertial">Inertial (Space)</button>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-title-row">
+          <h3>Gravity Model</h3>
+          <span class="section-hint">Compare physics</span>
+        </div>
+        <div class="segmented-control">
+          <button type="button" class="seg-btn active" data-gravity-model="disc">Real Disc Mass</button>
+          <button type="button" class="seg-btn" data-gravity-model="uniform">Uniform Down</button>
+        </div>
+      </section>
+
+      <!-- Live Physics Breakdown -->
+      <section class="panel-section physics-preview">
+        <h3>Live Edge Physics</h3>
+        <div class="preview-row">
+          <span>Apparent Ground Tilt</span>
+          <strong id="prevTilt">38.0° (inward cliff)</strong>
+        </div>
+        <div class="preview-row">
+          <span>Rim Tangential Speed</span>
+          <strong id="prevRimSpeed">0.0 m/s</strong>
+        </div>
+        <div class="preview-row">
+          <span>Centrifugal vs Rim g</span>
+          <strong id="prevCentrifugal">0% of rim g</strong>
+        </div>
+        <div class="preview-row">
+          <span>Explorer Status</span>
+          <strong id="prevState">Grounded</strong>
+        </div>
+      </section>
+
+      <!-- Visual Toggles & Force Vector Legend -->
+      <section class="panel-section toggles-section">
+        <label class="toggle-row">
+          <input type="checkbox" id="toggleVectors" checked />
+          <span class="toggle-track"></span>
+          <span class="toggle-label">3D Force Vectors</span>
+        </label>
+        <div class="force-legend" id="forceLegend">
+          <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>Gravity (g)</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#ec4899"></span>Centrifugal</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#22d3ee"></span>Coriolis</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#a3e635"></span>Effective Down</span>
+        </div>
+        <label class="toggle-row">
+          <input type="checkbox" id="toggleNeedles" checked />
+          <span class="toggle-track"></span>
+          <span class="toggle-label">Perceived-Up Tilt Needles</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="toggleTrail" checked />
+          <span class="toggle-track"></span>
+          <span class="toggle-label">Coriolis / Tangent Trail</span>
+        </label>
+      </section>
+
+      <!-- Shared Visual Themes from planets.js -->
+      <section class="panel-section">
+        <div class="section-title-row">
+          <h3>Solar System Themes</h3>
+          <span class="section-hint">Theme + center g</span>
+        </div>
+        <div class="preset-grid-compact" id="themeGridSolar"></div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-title-row">
+          <h3>Sci-Fi Themes</h3>
+          <span class="section-hint">Shared worlds</span>
+        </div>
+        <div class="preset-grid-compact" id="themeGridSciFi"></div>
+      </section>
+    </aside>
+  </div>
+
+  <script src="js/modes.js?v=1"></script>
+  <script src="planets.js?v=4"></script>
+  <script type="module" src="js/disc/main.js?v=1"></script>
+</body>
+</html>

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#090c14" />
   <title>Gravity Playground — Interactive Planetary Jump Visualizer</title>
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
   <div class="app-shell">
@@ -67,6 +67,7 @@
 
     <!-- Right / Bottom Control Sidebar -->
     <aside class="control-panel">
+      <nav class="mode-switcher" data-active-mode="planetary-jump" aria-label="Simulation modes"></nav>
       <div class="panel-header">
         <h2>Gravity Controls</h2>
         <button type="button" class="btn-ghost" id="btnReset" title="Reset stickfigure position (R)">Reset</button>
@@ -177,6 +178,7 @@
     </aside>
   </div>
 
+  <script src="js/modes.js?v=1"></script>
   <script src="planets.js?v=4"></script>
   <script src="app.js?v=4"></script>
 </body>
