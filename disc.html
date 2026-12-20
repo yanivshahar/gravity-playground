@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#090c14" />
   <title>Flat Disc World (3D) — Gravity Playground</title>
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
   <script type="importmap">
     {
       "imports": {
@@ -67,14 +67,17 @@
 
       <!-- Bottom Controls & Hints -->
       <div class="hud-bottom-controls">
-        <div class="touch-pad">
+        <div class="touch-pad touch-pad-3d">
           <div class="dpad-group">
             <button type="button" class="ctrl-btn dpad-up" id="btnUp" aria-label="Walk Forward">▲</button>
             <button type="button" class="ctrl-btn dpad-left" id="btnLeft" aria-label="Walk Left">◀</button>
             <button type="button" class="ctrl-btn dpad-down" id="btnDown" aria-label="Walk Backward">▼</button>
             <button type="button" class="ctrl-btn dpad-right" id="btnRight" aria-label="Walk Right">▶</button>
           </div>
-          <button type="button" class="ctrl-btn ctrl-jump" id="btnJump" aria-label="Jump">JUMP</button>
+          <div class="touch-action-group">
+            <button type="button" class="ctrl-btn ctrl-cam-mobile" id="btnCamMobile" aria-label="Switch Camera Frame">CAM: DISC</button>
+            <button type="button" class="ctrl-btn ctrl-jump" id="btnJump" aria-label="Jump">JUMP</button>
+          </div>
         </div>
         <div class="key-hints">
           <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span>
@@ -261,6 +264,6 @@
 
   <script src="js/modes.js?v=1"></script>
   <script src="planets.js?v=4"></script>
-  <script type="module" src="js/disc/main.js?v=1"></script>
+  <script type="module" src="js/disc/main.js?v=2"></script>
 </body>
 </html>

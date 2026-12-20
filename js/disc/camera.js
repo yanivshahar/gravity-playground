@@ -1,10 +1,9 @@
 /**
- * Smooth 3D Follow & Orbit Camera Controller.
- * Supports two reference frames:
- * - "corotating": camera orbits with the spinning disc so stars spin around you
- *   and Coriolis curves are clearly visible on the disc surface.
- * - "inertial": camera stays fixed relative to the stars while the disc spins
- *   underneath, clearly showing straight-line tangential fly-off!
+ * Smooth 3D Follow & Orbit Camera Controller (Desktop Mouse + Mobile Touch).
+ * Supports:
+ * - Single-finger / left-mouse drag to orbit
+ * - Two-finger pinch-to-zoom (phones & tablets) + mouse scroll wheel
+ * - Seamless switching between "corotating" (On-Disc) and "inertial" (Space) frames
  */
 import * as THREE from "three";
 
@@ -14,21 +13,19 @@ export class DiscCameraController {
     this.domElement = domElement;
 
     this.frameMode = "corotating"; // "corotating" | "inertial"
-    this.azimuthOffset = 0.55;     // user yaw offset (rad)
-    this.polarAngle = 1.06;        // angle from +Y down (rad); ~60 deg looking down
-    this.distance = 26;
-    this.targetDistance = 26;
+    this.azimuthOffset = 0.55;
+    this.polarAngle = 1.06;
+    this.distance = 24;
+    this.targetDistance = 24;
     this.minDistance = 8;
     this.maxDistance = 175;
 
     this.target = new THREE.Vector3();
     this.initialized = false;
 
-    // Pointer drag state
-    this._dragging = false;
-    this._pointerId = null;
-    this._lastX = 0;
-    this._lastY = 0;
+    // Multi-pointer tracking for both 1-finger orbit and 2-finger pinch zoom
+    this._pointers = new Map();
+    this._lastPinchDist = null;
 
     this._bindEvents();
   }
@@ -37,40 +34,59 @@ export class DiscCameraController {
     const el = this.domElement;
 
     el.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 && e.pointerType === "mouse") return;
-      this._dragging = true;
-      this._pointerId = e.pointerId;
-      this._lastX = e.clientX;
-      this._lastY = e.clientY;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this._pointers.size === 2) {
+        this._lastPinchDist = this._getPinchDistance();
+      }
       try {
         el.setPointerCapture(e.pointerId);
       } catch {
-        // Ignore capture failure on synthetic events
+        // Ignore synthetic event errors
       }
     });
 
     el.addEventListener("pointermove", (e) => {
-      if (!this._dragging || e.pointerId !== this._pointerId) return;
-      const dx = e.clientX - this._lastX;
-      const dy = e.clientY - this._lastY;
-      this._lastX = e.clientX;
-      this._lastY = e.clientY;
+      const prev = this._pointers.get(e.pointerId);
+      if (!prev) return;
 
-      this.azimuthOffset -= dx * 0.0065;
-      this.polarAngle = THREE.MathUtils.clamp(
-        this.polarAngle - dy * 0.0055,
-        0.16,
-        Math.PI - 0.16
-      );
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      prev.x = e.clientX;
+      prev.y = e.clientY;
+
+      if (this._pointers.size === 1) {
+        // Single-finger or mouse drag orbit
+        const sens = e.pointerType === "touch" ? 0.0085 : 0.0065;
+        this.azimuthOffset -= dx * sens;
+        this.polarAngle = THREE.MathUtils.clamp(
+          this.polarAngle - dy * (sens * 0.85),
+          0.16,
+          Math.PI - 0.16
+        );
+      } else if (this._pointers.size === 2) {
+        // Two-finger pinch zoom!
+        const dist = this._getPinchDistance();
+        if (this._lastPinchDist && dist > 1) {
+          const ratio = this._lastPinchDist / dist;
+          this.targetDistance = THREE.MathUtils.clamp(
+            this.targetDistance * ratio,
+            this.minDistance,
+            this.maxDistance
+          );
+        }
+        this._lastPinchDist = dist;
+      }
     });
 
-    const endDrag = (e) => {
-      if (e.pointerId !== this._pointerId) return;
-      this._dragging = false;
-      this._pointerId = null;
+    const endPointer = (e) => {
+      this._pointers.delete(e.pointerId);
+      if (this._pointers.size < 2) {
+        this._lastPinchDist = null;
+      }
     };
-    el.addEventListener("pointerup", endDrag);
-    el.addEventListener("pointercancel", endDrag);
+    el.addEventListener("pointerup", endPointer);
+    el.addEventListener("pointercancel", endPointer);
 
     el.addEventListener(
       "wheel",
@@ -87,13 +103,15 @@ export class DiscCameraController {
     );
   }
 
-  /**
-   * Switches seamlessly between "corotating" and "inertial" without jumping the view angle!
-   */
+  _getPinchDistance() {
+    const pts = Array.from(this._pointers.values());
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+
   setFrameMode(mode, discAngle) {
     if (mode === this.frameMode) return;
     if (mode === "inertial" && this.frameMode === "corotating") {
-      // Preserve current world azimuth = discAngle + azimuthOffset
       this.azimuthOffset = this.azimuthOffset + discAngle;
     } else if (mode === "corotating" && this.frameMode === "inertial") {
       this.azimuthOffset = this.azimuthOffset - discAngle;
@@ -102,15 +120,14 @@ export class DiscCameraController {
   }
 
   snapBehindCharacter(physics) {
-    // Position camera slightly outside the rim looking inward past the character
     const worldAngle = Math.atan2(physics.pos.x, physics.pos.z);
     if (this.frameMode === "corotating") {
       this.azimuthOffset = worldAngle - physics.discAngle + 0.45;
     } else {
       this.azimuthOffset = worldAngle + 0.45;
     }
-    this.polarAngle = 1.08;
-    this.targetDistance = Math.min(44, Math.max(18, physics.radius * 0.68));
+    this.polarAngle = 1.06;
+    this.targetDistance = Math.min(38, Math.max(16, physics.radius * 0.58));
     this.distance = this.targetDistance;
     this.target.set(physics.pos.x, physics.pos.y + 1.5, physics.pos.z);
     this.initialized = true;
@@ -119,7 +136,7 @@ export class DiscCameraController {
   update(dt, physics) {
     const desiredTarget = new THREE.Vector3(
       physics.pos.x,
-      physics.pos.y + (physics.contact === "bottom" ? -1.4 : 1.4),
+      physics.pos.y + (physics.contact === "bottom" ? -1.5 : 1.5),
       physics.pos.z
     );
 
@@ -131,7 +148,6 @@ export class DiscCameraController {
       this.target.lerp(desiredTarget, Math.min(1, dt * followRate));
     }
 
-    // Automatically zoom out slightly if flung far into space so you see the whole disc recede
     let effectiveTargetDist = this.targetDistance;
     if (physics.escaped) {
       const distOrigin = Math.hypot(physics.pos.x, physics.pos.y, physics.pos.z);
@@ -139,9 +155,6 @@ export class DiscCameraController {
     }
     this.distance = THREE.MathUtils.lerp(this.distance, effectiveTargetDist, Math.min(1, dt * 6));
 
-    // World azimuth: Three.js disc rotates (+x -> -z) for +discAngle, which increases
-    // spherical azimuth around +Y (where x = sin(az), z = cos(az)) by +discAngle!
-    // Check: az=0 -> (0,0,1); rotating (0,0,1) by +theta around +Y gives (+sin(theta), 0, cos(theta))!
     const worldAzimuth =
       this.frameMode === "corotating"
         ? this.azimuthOffset + physics.discAngle
@@ -161,17 +174,12 @@ export class DiscCameraController {
     this.camera.lookAt(this.target);
   }
 
-  /**
-   * Returns unit horizontal forward & right vectors in world XZ plane
-   * for intuitive camera-relative WASD steering.
-   */
   getHorizontalBasis() {
     const fx = this.target.x - this.camera.position.x;
     const fz = this.target.z - this.camera.position.z;
     const len = Math.hypot(fx, fz) || 1;
     const forwardX = fx / len;
     const forwardZ = fz / len;
-    // Right-handed XZ plane with +Y up: right = forward x up = (-forwardZ, forwardX)
     return {
       forwardX,
       forwardZ,

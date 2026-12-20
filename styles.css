@@ -972,6 +972,48 @@ input[type="range"]::-moz-range-thumb {
   grid-row: 2;
 }
 
+.touch-action-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.ctrl-cam-mobile {
+  display: none;
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  min-height: 34px;
+  padding: 6px 12px;
+}
+
+/* Larger thumb-friendly 3D D-pad and action buttons on phones/tablets */
+@media (hover: none) and (pointer: coarse), (max-width: 860px) {
+  .touch-pad-3d {
+    width: 100%;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding: 0 4px;
+  }
+
+  .dpad-group {
+    grid-template-columns: repeat(3, 50px);
+    grid-template-rows: repeat(2, 46px);
+    gap: 5px;
+  }
+
+  .dpad-group .ctrl-btn {
+    min-height: 46px;
+    font-size: 1rem;
+  }
+
+  .ctrl-cam-mobile {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
 /* Helpful banner if disc.html is opened over file:// protocol */
 .file-protocol-warning {
   position: absolute;

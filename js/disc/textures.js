@@ -1,10 +1,9 @@
 /**
- * Procedural Canvas Textures for the 3D Flat Disc & Sky Dome.
- * Translates any theme object from planets.js into rich 3D Three.js textures.
+ * Procedural Cartoon / Kurzgesagt-Style Canvas Textures & Toon Gradient Map.
+ * Translates any theme from planets.js into bold, saturated, graphic 3D textures.
  */
 import * as THREE from "three";
 
-// Deterministic PRNG so textures don't flicker when regenerated
 function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
@@ -26,9 +25,54 @@ function hashString(str) {
 }
 
 /**
- * Creates a crisp 1024x1024 top/bottom face texture for the flat disc,
- * including theme surface details, concentric radius markers, compass spokes,
- * and an outer edge danger ring.
+ * Shared 4-band crisp stepped gradient texture for THREE.MeshToonMaterial.
+ * Gives authentic cel-shaded cartoon lighting bands!
+ */
+let _toonGradient = null;
+export function getToonGradientMap() {
+  if (_toonGradient) return _toonGradient;
+  // 4 distinct brightness bands: deep shadow, mid shadow, lit, bright highlight
+  const data = new Uint8Array([
+    92, 92, 92, 255,
+    158, 158, 158, 255,
+    222, 222, 222, 255,
+    255, 255, 255, 255
+  ]);
+  const tex = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  _toonGradient = tex;
+  return tex;
+}
+
+/**
+ * Helper to create a crisp cel-shaded cartoon material.
+ */
+export function makeToonMat(params = {}) {
+  return new THREE.MeshToonMaterial({
+    gradientMap: getToonGradientMap(),
+    ...params
+  });
+}
+
+/**
+ * Helper to attach a bold black comic ink outline mesh (inverted hull) to any mesh.
+ */
+export function addCartoonOutline(mesh, scale = 1.07, color = 0x0b1020) {
+  const outlineMat = new THREE.MeshBasicMaterial({
+    color,
+    side: THREE.BackSide
+  });
+  const outline = new THREE.Mesh(mesh.geometry, outlineMat);
+  outline.scale.setScalar(scale);
+  mesh.add(outline);
+  return outline;
+}
+
+/**
+ * Generates a vibrant, graphic cartoon 1024x1024 texture for the top/bottom disc face.
  */
 export function createDiscFaceTexture(planet, isUnderside = false) {
   const size = 1024;
@@ -40,223 +84,269 @@ export function createDiscFaceTexture(planet, isUnderside = false) {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext("2d");
-  const rand = mulberry32(hashString(planet.id + (isUnderside ? "_bot" : "_top")));
+  const rand = mulberry32(hashString(planet.id + (isUnderside ? "_bot_c" : "_top_c")));
 
-  // Base radial surface gradient
-  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR);
-  if (isUnderside) {
-    grad.addColorStop(0, planet.groundBottom);
-    grad.addColorStop(0.75, "#111827");
-    grad.addColorStop(1, "#090d16");
-  } else {
-    grad.addColorStop(0, planet.groundDetail || planet.groundTop);
-    grad.addColorStop(0.68, planet.groundTop);
-    grad.addColorStop(0.95, planet.groundBottom);
-    grad.addColorStop(1, "#0b1120");
-  }
-  ctx.fillStyle = grad;
+  // Flat graphic cartoon bands instead of muddy realistic gradients
+  ctx.fillStyle = isUnderside ? "#1e293b" : planet.groundTop;
   ctx.fillRect(0, 0, size, size);
 
-  // Clip to circular face
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, maxR, 0, Math.PI * 2);
   ctx.clip();
 
+  // Concentric flat cartoon color zones (Kurzgesagt-like clean geometric rings)
+  if (!isUnderside) {
+    const bandColors = [
+      { frac: 1.0, color: planet.groundBottom },
+      { frac: 0.94, color: planet.groundTop },
+      { frac: 0.72, color: planet.groundDetail || planet.groundTop },
+      { frac: 0.44, color: planet.groundTop }
+    ];
+    bandColors.forEach(({ frac, color }) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(cx, cy, maxR * frac, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else {
+    ctx.fillStyle = planet.groundBottom;
+    ctx.beginPath();
+    ctx.arc(cx, cy, maxR * 0.88, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   const style = isUnderside ? "rocky" : planet.surfaceStyle || "rocky";
 
-  // Theme-specific surface details
+  // Crisp cartoon surface illustrations
   if (style === "grass") {
-    for (let i = 0; i < 240; i++) {
+    // Bold stylized green meadow blobs
+    for (let i = 0; i < 42; i++) {
       const ang = rand() * Math.PI * 2;
-      const dist = Math.sqrt(rand()) * maxR * 0.92;
+      const dist = (0.28 + rand() * 0.62) * maxR;
       const x = cx + Math.cos(ang) * dist;
       const y = cy + Math.sin(ang) * dist;
-      const r = 10 + rand() * 38;
-      ctx.fillStyle = rand() > 0.45 ? "rgba(74, 222, 128, 0.12)" : "rgba(21, 128, 61, 0.18)";
+      const r = 18 + rand() * 44;
+      ctx.fillStyle = rand() > 0.5 ? "#4ade80" : "#22c55e";
+      ctx.globalAlpha = 0.45;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Subtle ocean-like turquoise pools near the center (since water pools at center of a flat disc!)
-    const poolGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR * 0.24);
-    poolGrad.addColorStop(0, "rgba(14, 165, 233, 0.55)");
-    poolGrad.addColorStop(0.7, "rgba(56, 189, 248, 0.28)");
-    poolGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
-    ctx.fillStyle = poolGrad;
+    ctx.globalAlpha = 1;
+
+    // Cartoon central ocean pond (since water pools at the center of a flat disc!)
+    ctx.fillStyle = "#0ea5e9";
     ctx.beginPath();
-    ctx.arc(cx, cy, maxR * 0.24, 0, Math.PI * 2);
+    ctx.arc(cx, cy, maxR * 0.22, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = "#7dd3fc";
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, maxR * 0.19, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#0b1020";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, maxR * 0.22, 0, Math.PI * 2);
+    ctx.stroke();
   } else if (style === "cratered") {
-    for (let i = 0; i < 85; i++) {
+    // Bold ink-outlined cartoon craters
+    for (let i = 0; i < 48; i++) {
       const ang = rand() * Math.PI * 2;
-      const dist = Math.sqrt(rand()) * maxR * 0.92;
+      const dist = (0.12 + Math.sqrt(rand()) * 0.78) * maxR;
       const x = cx + Math.cos(ang) * dist;
       const y = cy + Math.sin(ang) * dist;
-      const r = 6 + rand() * 34;
-      ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+      const r = 10 + rand() * 34;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.35)";
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
-      ctx.lineWidth = 2;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
       ctx.beginPath();
-      ctx.arc(x - r * 0.08, y - r * 0.08, r * 0.94, 0, Math.PI * 2);
+      ctx.arc(x + r * 0.16, y + r * 0.16, r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#0b1020";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.stroke();
     }
   } else if (style === "dunes") {
-    ctx.strokeStyle = "rgba(254, 240, 138, 0.22)";
-    ctx.lineWidth = 5;
-    for (let i = -14; i <= 14; i++) {
+    // Bold comic wavy dune ribbons
+    for (let i = -10; i <= 10; i++) {
+      ctx.strokeStyle = i % 2 === 0 ? "#fde68a" : "#92400e";
+      ctx.globalAlpha = 0.42;
+      ctx.lineWidth = 10;
+      ctx.lineCap = "round";
       ctx.beginPath();
-      for (let x = 0; x <= size; x += 24) {
-        const y = cy + i * 38 + Math.sin(x * 0.015 + i * 0.7) * 18;
+      for (let x = 0; x <= size; x += 28) {
+        const y = cy + i * 48 + Math.sin(x * 0.016 + i * 0.8) * 22;
         if (x === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
     }
+    ctx.globalAlpha = 1;
   } else if (style === "clouds" || style === "water") {
-    for (let i = 0; i < 18; i++) {
-      const r = (i + 1) * (maxR / 19);
-      ctx.strokeStyle =
-        style === "water" ? "rgba(186, 230, 253, 0.18)" : "rgba(255, 255, 255, 0.11)";
-      ctx.lineWidth = 6 + (i % 3) * 4;
+    for (let i = 0; i < 16; i++) {
+      const r = (i + 1.5) * (maxR / 18);
+      ctx.strokeStyle = style === "water" ? "#e0f2fe" : "#ffffff";
+      ctx.globalAlpha = 0.28;
+      ctx.lineWidth = 12;
+      ctx.lineCap = "round";
+      const start = rand() * Math.PI * 2;
       ctx.beginPath();
-      ctx.arc(cx, cy, r, rand() * 2, rand() * 2 + Math.PI * 1.4);
+      ctx.arc(cx, cy, r, start, start + Math.PI * (0.5 + rand() * 0.9));
       ctx.stroke();
     }
+    ctx.globalAlpha = 1;
   } else if (style === "biolum") {
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 65; i++) {
       const ang = rand() * Math.PI * 2;
-      const dist = Math.sqrt(rand()) * maxR * 0.92;
+      const dist = (0.1 + Math.sqrt(rand()) * 0.82) * maxR;
       const x = cx + Math.cos(ang) * dist;
       const y = cy + Math.sin(ang) * dist;
-      const r = 4 + rand() * 14;
-      const glow = ctx.createRadialGradient(x, y, 0, x, y, r);
-      glow.addColorStop(0, rand() > 0.5 ? "rgba(94, 234, 212, 0.65)" : "rgba(192, 132, 252, 0.55)");
-      glow.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = glow;
+      const r = 8 + rand() * 18;
+      ctx.fillStyle = rand() > 0.5 ? "#5eead4" : "#c084fc";
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = "#0b1020";
+      ctx.lineWidth = 3;
+      ctx.stroke();
     }
   } else if (style === "plasma") {
-    for (let i = 0; i < 140; i++) {
+    for (let i = 0; i < 55; i++) {
       const ang = rand() * Math.PI * 2;
-      const dist = Math.sqrt(rand()) * maxR * 0.94;
+      const dist = Math.sqrt(rand()) * maxR * 0.9;
       const x = cx + Math.cos(ang) * dist;
       const y = cy + Math.sin(ang) * dist;
-      const r = 12 + rand() * 32;
-      ctx.fillStyle = rand() > 0.5 ? "rgba(254, 240, 138, 0.28)" : "rgba(220, 38, 38, 0.25)";
+      const r = 14 + rand() * 34;
+      ctx.fillStyle = rand() > 0.5 ? "#fef08a" : "#ef4444";
+      ctx.globalAlpha = 0.55;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (style === "icy" || style === "crystal") {
-    for (let i = 0; i < 90; i++) {
-      const ang = rand() * Math.PI * 2;
-      const dist = Math.sqrt(rand()) * maxR * 0.92;
-      const x = cx + Math.cos(ang) * dist;
-      const y = cy + Math.sin(ang) * dist;
-      const len = 14 + rand() * 34;
-      ctx.strokeStyle =
-        style === "crystal" ? "rgba(253, 164, 175, 0.28)" : "rgba(255, 255, 255, 0.24)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x - len * 0.5, y);
-      ctx.lineTo(x + len * 0.5, y + (rand() - 0.5) * len);
-      ctx.stroke();
-    }
+    ctx.globalAlpha = 1;
   } else {
-    // rocky / default
-    for (let i = 0; i < 160; i++) {
+    // Cartoon boulders / faceted patches (rocky, icy, crystal)
+    for (let i = 0; i < 52; i++) {
       const ang = rand() * Math.PI * 2;
-      const dist = Math.sqrt(rand()) * maxR * 0.93;
+      const dist = (0.1 + Math.sqrt(rand()) * 0.82) * maxR;
       const x = cx + Math.cos(ang) * dist;
       const y = cy + Math.sin(ang) * dist;
-      const r = 5 + rand() * 24;
-      ctx.fillStyle = rand() > 0.5 ? "rgba(0, 0, 0, 0.16)" : "rgba(255, 255, 255, 0.08)";
+      const r = 10 + rand() * 26;
+      ctx.fillStyle = rand() > 0.5 ? "rgba(255, 255, 255, 0.16)" : "rgba(11, 16, 32, 0.22)";
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = "rgba(11, 16, 32, 0.45)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
     }
   }
 
-  // ===== Physics Reference Grid (Makes Rotation & Coriolis Drift Instantly Readable!) =====
-  // Radial compass spokes (8 spokes)
+  // ===== Bold Comic Reference Markings (Makes Rotation & Coriolis Curves Pop!) =====
   const accent = planet.accentColor || "#38bdf8";
-  ctx.save();
+
+  // 8 bold compass spokes with dark outline contrast
   for (let i = 0; i < 8; i++) {
     const a = (i * Math.PI) / 4;
-    ctx.strokeStyle = i % 2 === 0 ? "rgba(255, 255, 255, 0.28)" : "rgba(255, 255, 255, 0.12)";
-    ctx.lineWidth = i % 2 === 0 ? 2.5 : 1.5;
+    ctx.strokeStyle = "rgba(11, 16, 32, 0.48)";
+    ctx.lineWidth = i % 2 === 0 ? 7 : 4;
     ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * 28, cy + Math.sin(a) * 28);
-    ctx.lineTo(cx + Math.cos(a) * (maxR * 0.95), cy + Math.sin(a) * (maxR * 0.95));
+    ctx.moveTo(cx + Math.cos(a) * 34, cy + Math.sin(a) * 34);
+    ctx.lineTo(cx + Math.cos(a) * (maxR * 0.93), cy + Math.sin(a) * (maxR * 0.93));
+    ctx.stroke();
+
+    ctx.strokeStyle = i % 2 === 0 ? "rgba(255, 255, 255, 0.55)" : "rgba(255, 255, 255, 0.24)";
+    ctx.lineWidth = i % 2 === 0 ? 3 : 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 34, cy + Math.sin(a) * 34);
+    ctx.lineTo(cx + Math.cos(a) * (maxR * 0.93), cy + Math.sin(a) * (maxR * 0.93));
     ctx.stroke();
   }
 
-  // Concentric radius rings (25%, 50%, 75%, 90%)
+  // Bold cartoon distance rings
   const rings = [
     { frac: 0.25, label: "25%" },
     { frac: 0.5, label: "50%" },
     { frac: 0.75, label: "75%" },
-    { frac: 0.9, label: "90% EDGE" }
+    { frac: 0.9, label: "EDGE!" }
   ];
-  ctx.font = "700 18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+  ctx.font = "900 20px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
   rings.forEach(({ frac, label }) => {
     const r = maxR * frac;
-    ctx.strokeStyle = frac >= 0.9 ? accent : "rgba(255, 255, 255, 0.25)";
-    ctx.lineWidth = frac >= 0.9 ? 3.5 : 2;
-    ctx.setLineDash(frac >= 0.9 ? [14, 10] : [8, 8]);
+    ctx.strokeStyle = "#0b1020";
+    ctx.lineWidth = frac >= 0.9 ? 8 : 5;
+    ctx.setLineDash(frac >= 0.9 ? [20, 14] : [12, 12]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = frac >= 0.9 ? "#facc15" : "rgba(255, 255, 255, 0.78)";
+    ctx.lineWidth = frac >= 0.9 ? 4.5 : 2.5;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.setLineDash([]);
-    ctx.fillStyle = "rgba(9, 12, 20, 0.55)";
-    const labelW = ctx.measureText(label).width + 14;
-    ctx.fillRect(cx - labelW / 2, cy - r - 12, labelW, 24);
-    ctx.fillStyle = frac >= 0.9 ? accent : "rgba(241, 245, 249, 0.85)";
-    ctx.fillText(label, cx, cy - r);
+    // Chunky pill badge for ring label
+    const pillW = ctx.measureText(label).width + 20;
+    const pillH = 28;
+    const px = cx - pillW / 2;
+    const py = cy - r - pillH / 2;
+    ctx.fillStyle = frac >= 0.9 ? "#facc15" : "#0b1020";
+    ctx.beginPath();
+    ctx.roundRect(px, py, pillW, pillH, 14);
+    ctx.fill();
+    ctx.strokeStyle = "#0b1020";
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+
+    ctx.fillStyle = frac >= 0.9 ? "#0b1020" : "#f8fafc";
+    ctx.fillText(label, cx, cy - r + 1);
   });
 
-  // Outer rim caution strip (95%..100%)
-  const rimInner = maxR * 0.955;
-  const stripeCount = 48;
+  // Chunky comic hazard stripe band right around the rim (94.5%..100%)
+  const rimInner = maxR * 0.945;
+  const stripeCount = 40;
   for (let i = 0; i < stripeCount; i++) {
     const a0 = (i * Math.PI * 2) / stripeCount;
-    const a1 = ((i + 0.55) * Math.PI * 2) / stripeCount;
-    ctx.fillStyle = i % 2 === 0 ? accent : "rgba(9, 12, 20, 0.55)";
-    ctx.globalAlpha = 0.55;
+    const a1 = ((i + 1) * Math.PI * 2) / stripeCount;
+    ctx.fillStyle = i % 2 === 0 ? "#facc15" : "#111827";
     ctx.beginPath();
     ctx.arc(cx, cy, maxR, a0, a1);
     ctx.arc(cx, cy, rimInner, a1, a0, true);
     ctx.closePath();
     ctx.fill();
   }
-  ctx.globalAlpha = 1;
-
-  // Center bullseye marker
-  ctx.fillStyle = "rgba(9, 12, 20, 0.65)";
+  // Bold black ink ring separating surface from rim band
+  ctx.strokeStyle = "#0b1020";
+  ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.arc(cx, cy, 22, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+  ctx.arc(cx, cy, rimInner, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.fillStyle = "#f8fafc";
+
+  // Center cartoon bullseye
+  ctx.fillStyle = accent;
   ctx.beginPath();
-  ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 26, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#0b1020";
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 10, 0, Math.PI * 2);
   ctx.fill();
 
-  // Cardinal markers along outer ring
+  // Bold cartoon cardinal badges
   if (!isUnderside) {
     const cardinals = [
       { label: "E", angle: 0 },
@@ -264,23 +354,22 @@ export function createDiscFaceTexture(planet, isUnderside = false) {
       { label: "W", angle: Math.PI },
       { label: "N", angle: -Math.PI / 2 }
     ];
-    ctx.font = "800 26px system-ui, sans-serif";
+    ctx.font = "900 28px system-ui, sans-serif";
     cardinals.forEach(({ label, angle }) => {
-      const rx = cx + Math.cos(angle) * (maxR * 0.83);
-      const ry = cy + Math.sin(angle) * (maxR * 0.83);
-      ctx.fillStyle = "rgba(9, 12, 20, 0.62)";
+      const rx = cx + Math.cos(angle) * (maxR * 0.82);
+      const ry = cy + Math.sin(angle) * (maxR * 0.82);
+      ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.arc(rx, ry, 20, 0, Math.PI * 2);
+      ctx.arc(rx, ry, 23, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.32)";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#0b1020";
+      ctx.lineWidth = 5;
       ctx.stroke();
-      ctx.fillStyle = "#f8fafc";
+      ctx.fillStyle = "#0b1020";
       ctx.fillText(label, rx, ry + 1);
     });
   }
 
-  ctx.restore();
   ctx.restore();
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -290,7 +379,7 @@ export function createDiscFaceTexture(planet, isUnderside = false) {
 }
 
 /**
- * Creates a geological cross-section rim wall texture for the outer cylindrical edge.
+ * Bold comic-book layered rock/crust wall texture for the outer cylindrical rim.
  */
 export function createDiscRimTexture(planet) {
   const width = 1024;
@@ -300,36 +389,44 @@ export function createDiscRimTexture(planet) {
   canvas.height = height;
   const ctx = canvas.getContext("2d");
 
-  const grad = ctx.createLinearGradient(0, 0, 0, height);
-  grad.addColorStop(0, planet.groundTop);
-  grad.addColorStop(0.16, planet.groundDetail || planet.groundTop);
-  grad.addColorStop(0.5, planet.groundBottom);
-  grad.addColorStop(0.84, "#1e293b");
-  grad.addColorStop(1, planet.groundBottom);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, width, height);
+  // Crisp flat cartoon crust layers (like a slice of cake / Mario Galaxy planetoid!)
+  const layers = [
+    { y: 0, h: 30, color: planet.groundTop },
+    { y: 30, h: 42, color: planet.groundDetail || planet.groundTop },
+    { y: 72, h: 60, color: planet.groundBottom },
+    { y: 132, h: 60, color: "#1e293b" }
+  ];
+  layers.forEach((l) => {
+    ctx.fillStyle = l.color;
+    ctx.fillRect(0, l.y, width, l.h);
+  });
 
-  // Horizontal sedimentary rock / crust strata lines
-  for (let y = 18; y < height; y += 22) {
-    ctx.fillStyle = y % 44 === 0 ? "rgba(0, 0, 0, 0.22)" : "rgba(255, 255, 255, 0.08)";
-    ctx.fillRect(0, y, width, 4);
+  // Wavy comic crust border lines between strata!
+  const drawWavyInk = (yBase, amp, freq) => {
+    ctx.strokeStyle = "#0b1020";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    for (let x = 0; x <= width; x += 16) {
+      const y = yBase + Math.sin((x / width) * Math.PI * 2 * freq) * amp;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  };
+  drawWavyInk(30, 6, 8);
+  drawWavyInk(72, 8, 6);
+  drawWavyInk(132, 6, 10);
+
+  // Thick top & bottom comic ink borders
+  ctx.fillStyle = "#0b1020";
+  ctx.fillRect(0, 0, width, 7);
+  ctx.fillRect(0, height - 7, width, 7);
+
+  // Bold vertical cartoon rock cracks / rim markers
+  for (let x = 0; x < width; x += 64) {
+    ctx.fillStyle = x % 128 === 0 ? "#facc15" : "#0b1020";
+    ctx.fillRect(x, 7, x % 128 === 0 ? 6 : 4, 22);
   }
-
-  // Subtle vertical ribs so rotation & walking on the rim wall reads clearly
-  const accent = planet.accentColor || "#38bdf8";
-  for (let x = 0; x < width; x += 32) {
-    ctx.fillStyle = x % 128 === 0 ? accent : "rgba(255, 255, 255, 0.14)";
-    ctx.globalAlpha = x % 128 === 0 ? 0.55 : 0.25;
-    ctx.fillRect(x, 0, x % 128 === 0 ? 4 : 2, height);
-  }
-  ctx.globalAlpha = 1;
-
-  // Top & bottom glowing edge trim
-  ctx.fillStyle = accent;
-  ctx.globalAlpha = 0.7;
-  ctx.fillRect(0, 0, width, 5);
-  ctx.fillRect(0, height - 5, width, 5);
-  ctx.globalAlpha = 1;
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -341,8 +438,7 @@ export function createDiscRimTexture(planet) {
 }
 
 /**
- * Creates a spherical sky dome gradient texture matching the theme's skyTop/skyMid/skyHorizon
- * while fading into deep cosmic space below the disc.
+ * Bright, vibrant cartoon sky dome gradient.
  */
 export function createSkyDomeTexture(planet) {
   const width = 64;
@@ -353,11 +449,11 @@ export function createSkyDomeTexture(planet) {
   const ctx = canvas.getContext("2d");
 
   const grad = ctx.createLinearGradient(0, 0, 0, height);
-  grad.addColorStop(0.0, planet.skyTop || "#050811");
-  grad.addColorStop(0.32, planet.skyMid || "#101b38");
-  grad.addColorStop(0.5, planet.skyHorizon || "#1e3a5f");
-  grad.addColorStop(0.65, planet.skyTop || "#080d1a");
-  grad.addColorStop(1.0, "#02040a");
+  grad.addColorStop(0.0, planet.skyTop || "#0b1d4a");
+  grad.addColorStop(0.28, planet.skyMid || "#1d4ed8");
+  grad.addColorStop(0.49, planet.skyHorizon || "#7dd3fc");
+  grad.addColorStop(0.62, planet.skyTop || "#0f172a");
+  grad.addColorStop(1.0, "#050816");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
